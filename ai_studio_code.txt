@@ -1,0 +1,33 @@
+┌──────────────────────────────────────────────────────────────────────┐
+│                       Authentication Gate                            │
+│  CredentialManager (Google Sign-In / Silent Auto-Sign-In) + AuthUI   │
+└───────────────────────────────┬──────────────────────────────────────┘
+                                │ uid (keyed UI & ViewModel scope)
+                                ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│                      Locale & Theme Shell                            │
+│  Localized Context (EN / HI) + Material 3 Emerald/Slate Theme        │
+└───────────────────────────────┬──────────────────────────────────────┘
+                                │
+                                ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│                     PulseChat ViewModel                              │
+│  UiState (Tabs, Active Chat, Typing Debounce, Errors, Modals)        │
+│  Lifecycle Presence Heartbeat (Online / Last Seen)                   │
+└──────┬───────────────────────────────┬──────────────────────┬────────┘
+       │                               │                      │
+       ▼                               ▼                      ▼
+┌──────────────┐               ┌───────────────┐      ┌────────────────┐
+│ Auth & User  │               │ Messaging &   │      │ Updates, Calls │
+│ Repository   │               │ Group Repo    │      │ & Contacts Repo│
+└──────┬───────┘               └───────┬───────┘      └───────┬────────┘
+       │                               │                      │
+       └───────────────────────────────┼──────────────────────┘
+                                       ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│           Firebase Firestore (Named Database + Security Rules)       │
+│  • /users/{uid} (+ private/profile, contacts, chat_prefs, call_logs) │
+│  • /presence/{uid} & /directory_handles/{handle}                     │
+│  • /conversations/{id} (+ /messages/{msgId} & /typing/{uid})         │
+│  • /statuses/{statusId}                                              │
+└──────────────────────────────────────────────────────────────────────┘
