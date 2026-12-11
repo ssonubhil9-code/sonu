@@ -1,0 +1,37 @@
+<resources>
+    <string name="app_name">PulseChat</string>
+    <string name="tab_chats">Chats</string>
+    <string name="tab_updates">Updates</string>
+    <string name="tab_calls">Calls</string>
+    <string name="search_chats_hint">Search or start a new chat</string>
+    <string name="filter_all">All</string>
+    <string name="filter_unread">Unread</string>
+    <string name="filter_groups">Groups</string>
+    <string name="filter_starred">Starred</string>
+    <string name="archived_chats">Archived</string>
+    <string name="message_input_hint">Message</string>
+    <string name="my_status">My status</string>
+    <string name="tap_to_add_status">Tap to add status update</string>
+    <string name="recent_updates">Recent updates</string>
+    <string name="viewed_updates">Viewed updates</string>
+    <string name="recent_calls">Recent</string>
+    <string name="create_call_link">Create call link</string>
+    <string name="create_call_link_subtitle">Share a link for your PulseChat call</string>
+    <string name="new_chat">New chat</string>
+    <string name="new_group">New group</string>
+    <string name="settings_title">Settings</string>
+    <string name="local_mode_badge">Local Device Mode • Enable Firebase for cloud sync</string>
+    <string name="encrypted_footer">Messages stay private on this device</string>
+    <string name="empty_chats_title">No conversations match</string>
+    <string name="empty_chats_subtitle">Try clearing your filter or tap the compose button to start a new chat.</string>
+    <string name="select_chat_prompt">Select a conversation to start messaging</string>
+    <string name="back_cd">Navigate back</string>
+    <string name="search_cd">Search</string>
+    <string name="more_options_cd">More options</string>
+    <string name="send_message_cd">Send message</string>
+    <string name="attach_photo_cd">Attach photo</string>
+    <string name="voice_call_cd">Voice call</string>
+    <string name="video_call_cd">Video call</string>
+    <string name="voice_note_cd">Send voice note</string>
+    <string name="theme_toggle_cd">Toggle dark mode</string>
+</resources>
