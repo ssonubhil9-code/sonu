@@ -1,9 +1,9 @@
 package com.example.ui.screens
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,22 +23,23 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -49,7 +51,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,113 +66,38 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.example.R
-import com.example.data.ConversationEntity
-import com.example.data.MessageEntity
-import com.example.data.StatusUpdateEntity
-import com.example.data.UserProfileEntity
+import com.example.data.ModelUtils
+import com.example.data.StarredMessageDoc
+import com.example.data.StatusDoc
+import com.example.data.UserProfileDoc
 import com.example.ui.ActiveCallState
 import com.example.ui.components.AvatarBadge
+import com.example.ui.components.DataUriOrUrlImage
 import com.example.ui.components.formatConversationTime
 import com.example.ui.components.formatRelativeMinutes
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewChatBottomSheet(
-    onDismiss: () -> Unit,
-    onCreate: (title: String, subtitle: String, isGroup: Boolean) -> Unit
-) {
-    var name by remember { mutableStateOf("") }
-    var subtitle by remember { mutableStateOf("") }
-    var isGroup by remember { mutableStateOf(false) }
-
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-        ) {
-            Text(
-                text = if (isGroup) stringResource(R.string.new_group) else stringResource(R.string.new_chat),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                FilterChip(
-                    selected = !isGroup,
-                    onClick = { isGroup = false },
-                    label = { Text("Direct Chat") },
-                    leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                )
-                FilterChip(
-                    selected = isGroup,
-                    onClick = { isGroup = true },
-                    label = { Text("Group Chat") },
-                    leadingIcon = { Icon(Icons.Filled.Group, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text(if (isGroup) "Group subject" else "Contact name") },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("new_chat_name_input")
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            OutlinedTextField(
-                value = subtitle,
-                onValueChange = { subtitle = it },
-                label = { Text(if (isGroup) "Participants (optional)" else "Phone or bio (optional)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(
-                onClick = { onCreate(name, subtitle, isGroup) },
-                enabled = name.isNotBlank(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("create_chat_submit_button")
-            ) {
-                Text(if (isGroup) "Create group" else "Start chat")
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 fun PostStatusBottomSheet(
     onDismiss: () -> Unit,
-    onPost: (caption: String, mediaUri: String?, bgHex: Long) -> Unit
+    onPost: (caption: String, mediaUri: Uri?, bgHex: Long) -> Unit
 ) {
     var caption by remember { mutableStateOf("") }
-    var selectedUri by remember { mutableStateOf<String?>(null) }
+    var selectedUri by remember { mutableStateOf<Uri?>(null) }
     val palette = listOf(0xFF008069L, 0xFF1565C0L, 0xFF6A1B9AL, 0xFFC62828L, 0xFF2E7D32L)
     var selectedBg by remember { mutableLongStateOf(palette.first()) }
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null) selectedUri = uri.toString()
+        if (uri != null) selectedUri = uri
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -182,14 +108,14 @@ fun PostStatusBottomSheet(
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
             Text(
-                text = "Post Status Update",
+                text = stringResource(R.string.post_status_title),
                 style = MaterialTheme.typography.titleLarge
             )
             Spacer(modifier = Modifier.height(12.dp))
             if (selectedUri != null) {
                 AsyncImage(
                     model = selectedUri,
-                    contentDescription = "Selected status photo",
+                    contentDescription = stringResource(R.string.photo_label),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -202,7 +128,7 @@ fun PostStatusBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Backdrop:", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.backdrop_label), style = MaterialTheme.typography.labelLarge)
                     palette.forEach { hex ->
                         Box(
                             modifier = Modifier
@@ -224,7 +150,7 @@ fun PostStatusBottomSheet(
             OutlinedTextField(
                 value = caption,
                 onValueChange = { caption = it },
-                label = { Text("What's on your mind?") },
+                label = { Text(stringResource(R.string.status_caption_hint)) },
                 maxLines = 3,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -243,7 +169,7 @@ fun PostStatusBottomSheet(
                 ) {
                     Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Pick Photo")
+                    Text(stringResource(R.string.pick_photo_btn))
                 }
                 Button(
                     onClick = { onPost(caption, selectedUri, selectedBg) },
@@ -252,7 +178,7 @@ fun PostStatusBottomSheet(
                         .weight(1f)
                         .testTag("post_status_submit_button")
                 ) {
-                    Text("Share Status")
+                    Text(stringResource(R.string.share_status_btn))
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -262,7 +188,7 @@ fun PostStatusBottomSheet(
 
 @Composable
 fun StatusViewerDialog(
-    status: StatusUpdateEntity,
+    status: StatusDoc,
     onDismiss: () -> Unit
 ) {
     var progress by remember(status.id) { mutableFloatStateOf(0f) }
@@ -286,31 +212,13 @@ fun StatusViewerDialog(
                 .background(Color(status.backgroundHex))
                 .clickable(onClick = onDismiss)
         ) {
-            when {
-                status.mediaUri != null -> {
-                    AsyncImage(
-                        model = status.mediaUri,
-                        contentDescription = status.caption,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                status.drawableKey == "travel" -> {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_status_travel),
-                        contentDescription = status.caption,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                status.drawableKey == "coffee" -> {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_status_coffee),
-                        contentDescription = status.caption,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+            if (!status.mediaData.isNullOrBlank()) {
+                DataUriOrUrlImage(
+                    mediaData = status.mediaData,
+                    contentDescription = status.caption,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
 
             Column(
@@ -347,7 +255,7 @@ fun StatusViewerDialog(
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = formatRelativeMinutes(status.timestampMillis),
+                            text = formatRelativeMinutes(ModelUtils.timestampMillis(status.createdAt)),
                             color = Color.White.copy(alpha = 0.8f),
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -355,7 +263,7 @@ fun StatusViewerDialog(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "Close status",
+                            contentDescription = stringResource(R.string.close_cd),
                             tint = Color.White
                         )
                     }
@@ -410,27 +318,31 @@ fun CallOverlayDialog(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(modifier = Modifier.height(24.dp))
                 Text(
-                    text = if (callState.isVideo) "PulseChat Video Call" else "PulseChat Voice Call",
+                    text = if (callState.isVideo) {
+                        stringResource(R.string.video_call_label)
+                    } else {
+                        stringResource(R.string.voice_call_label)
+                    },
                     color = Color(0xFF8696A0),
                     style = MaterialTheme.typography.labelLarge
                 )
                 Spacer(modifier = Modifier.height(28.dp))
                 AvatarBadge(
-                    initials = callState.conversation.avatarInitials,
-                    colorHex = callState.conversation.avatarColorHex,
+                    initials = callState.avatarInitials,
+                    colorHex = callState.avatarColorHex,
                     size = 112.dp
                 )
                 Spacer(modifier = Modifier.height(20.dp))
                 Text(
-                    text = callState.conversation.title,
+                    text = callState.title,
                     color = Color.White,
                     style = MaterialTheme.typography.headlineMedium
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "$mins:$secs  •  Local Demo Call",
+                    text = "$mins:$secs  •  ${stringResource(R.string.call_demo_notice)}",
                     color = Color(0xFF25D366),
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.bodyMedium
                 )
             }
 
@@ -455,7 +367,7 @@ fun CallOverlayDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.VolumeUp,
-                            contentDescription = "Speaker",
+                            contentDescription = stringResource(R.string.speaker_cd),
                             tint = if (callState.isSpeaker) Color(0xFF0B141A) else Color.White
                         )
                     }
@@ -469,7 +381,7 @@ fun CallOverlayDialog(
                     ) {
                         Icon(
                             imageVector = if (callState.isMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
-                            contentDescription = "Mute",
+                            contentDescription = stringResource(R.string.mute_cd),
                             tint = if (callState.isMuted) Color(0xFF0B141A) else Color.White
                         )
                     }
@@ -484,7 +396,7 @@ fun CallOverlayDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.CallEnd,
-                            contentDescription = "End call",
+                            contentDescription = stringResource(R.string.end_call_cd),
                             tint = Color.White
                         )
                     }
@@ -497,11 +409,12 @@ fun CallOverlayDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StarredMessagesSheet(
-    starredMessages: List<MessageEntity>,
-    conversations: List<ConversationEntity>,
+    starredMessages: List<StarredMessageDoc>,
     onDismiss: () -> Unit,
     onJumpToChat: (String) -> Unit
 ) {
+    val youLabel = stringResource(R.string.you_label)
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -517,14 +430,14 @@ fun StarredMessagesSheet(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Starred Messages",
+                    text = stringResource(R.string.starred_messages_title),
                     style = MaterialTheme.typography.titleLarge
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
             if (starredMessages.isEmpty()) {
                 Text(
-                    text = "Long-press any message in a chat and tap Star to save it here.",
+                    text = stringResource(R.string.starred_empty_hint),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 24.dp)
@@ -532,10 +445,10 @@ fun StarredMessagesSheet(
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.height(340.dp)
+                    modifier = Modifier.heightIn(max = 420.dp)
                 ) {
                     items(starredMessages, key = { it.id }) { msg ->
-                        val title = conversations.find { it.id == msg.conversationId }?.title ?: msg.senderName
+                        val title = msg.conversationTitle.ifBlank { msg.senderName }
                         Surface(
                             onClick = { onJumpToChat(msg.conversationId) },
                             shape = RoundedCornerShape(14.dp),
@@ -548,12 +461,12 @@ fun StarredMessagesSheet(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = if (msg.fromMe) "You → $title" else title,
+                                        text = if (msg.fromMe) "$youLabel → $title" else "${msg.senderName} • $title",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = formatConversationTime(msg.timestampMillis),
+                                        text = formatConversationTime(ModelUtils.timestampMillis(msg.createdAt)),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -577,18 +490,26 @@ fun StarredMessagesSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(
-    profile: UserProfileEntity,
+    profile: UserProfileDoc,
+    currentLanguage: String,
     onDismiss: () -> Unit,
-    onSave: (displayName: String, about: String, themeMode: String) -> Unit
+    onSave: (displayName: String, about: String, themeMode: String, languageCode: String) -> Unit,
+    onSignOut: () -> Unit
 ) {
     var displayName by remember(profile) { mutableStateOf(profile.displayName) }
     var about by remember(profile) { mutableStateOf(profile.about) }
     var themeMode by remember(profile) { mutableStateOf(profile.themeMode) }
+    var languageCode by remember(profile, currentLanguage) {
+        mutableStateOf(
+            if (profile.languageCode.isNotBlank()) profile.languageCode else currentLanguage
+        )
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
@@ -608,17 +529,26 @@ fun SettingsSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Info,
+                        imageVector = Icons.Filled.CloudDone,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = stringResource(R.string.local_mode_badge),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Column {
+                        Text(
+                            text = stringResource(R.string.cloud_mode_badge),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (profile.handle.isNotBlank()) {
+                            Text(
+                                text = stringResource(R.string.your_handle_label, profile.handle),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                 }
             }
 
@@ -626,7 +556,7 @@ fun SettingsSheet(
             OutlinedTextField(
                 value = displayName,
                 onValueChange = { displayName = it },
-                label = { Text("Display Name") },
+                label = { Text(stringResource(R.string.display_name_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -634,21 +564,21 @@ fun SettingsSheet(
             OutlinedTextField(
                 value = about,
                 onValueChange = { about = it },
-                label = { Text("About") },
+                label = { Text(stringResource(R.string.about_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = "Appearance",
+                text = stringResource(R.string.appearance_label),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(8.dp))
             val modes = listOf(
-                UserProfileEntity.THEME_SYSTEM to "System",
-                UserProfileEntity.THEME_LIGHT to "Light",
-                UserProfileEntity.THEME_DARK to "Dark"
+                UserProfileDoc.THEME_SYSTEM to stringResource(R.string.theme_system),
+                UserProfileDoc.THEME_LIGHT to stringResource(R.string.theme_light),
+                UserProfileDoc.THEME_DARK to stringResource(R.string.theme_dark)
             )
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 modes.forEachIndexed { idx, (modeKey, label) ->
@@ -662,10 +592,38 @@ fun SettingsSheet(
                 }
             }
 
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.language_label),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            val languages = listOf(
+                UserProfileDoc.LANG_SYSTEM to stringResource(R.string.lang_system),
+                UserProfileDoc.LANG_ENGLISH to stringResource(R.string.lang_english),
+                UserProfileDoc.LANG_HINDI to stringResource(R.string.lang_hindi)
+            )
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_language_selector")
+            ) {
+                languages.forEachIndexed { idx, (langKey, label) ->
+                    SegmentedButton(
+                        selected = languageCode == langKey,
+                        onClick = { languageCode = langKey },
+                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = languages.size)
+                    ) {
+                        Text(label)
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(18.dp))
             Button(
                 onClick = {
-                    onSave(displayName, about, themeMode)
+                    onSave(displayName, about, themeMode, languageCode)
                     onDismiss()
                 },
                 modifier = Modifier
@@ -673,7 +631,25 @@ fun SettingsSheet(
                     .height(48.dp)
                     .testTag("save_settings_button")
             ) {
-                Text("Save Preferences")
+                Text(stringResource(R.string.save_preferences))
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = onSignOut,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("sign_out_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Logout,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.sign_out))
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
@@ -682,7 +658,7 @@ fun SettingsSheet(
 
 @Composable
 fun FullScreenMediaDialog(
-    uriString: String,
+    mediaData: String,
     onDismiss: () -> Unit
 ) {
     Dialog(
@@ -696,9 +672,9 @@ fun FullScreenMediaDialog(
                 .clickable(onClick = onDismiss),
             contentAlignment = Alignment.Center
         ) {
-            AsyncImage(
-                model = uriString,
-                contentDescription = "Full screen image",
+            DataUriOrUrlImage(
+                mediaData = mediaData,
+                contentDescription = stringResource(R.string.photo_label),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )
@@ -711,7 +687,7 @@ fun FullScreenMediaDialog(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Close,
-                    contentDescription = "Close media",
+                    contentDescription = stringResource(R.string.close_cd),
                     tint = Color.White
                 )
             }

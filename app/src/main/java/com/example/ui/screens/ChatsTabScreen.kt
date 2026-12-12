@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -32,6 +33,8 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -53,14 +56,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.data.ConversationEntity
+import com.example.data.ConversationUiModel
+import com.example.data.ModelUtils
 import com.example.ui.ChatFilter
+import com.example.ui.UiState
 import com.example.ui.components.AvatarBadge
 import com.example.ui.components.MessageStatusTicks
 import com.example.ui.components.formatConversationTime
@@ -68,34 +72,74 @@ import com.example.ui.theme.LocalChatColors
 
 @Composable
 fun ChatsTabScreen(
-    conversations: List<ConversationEntity>,
+    conversationsState: UiState<List<ConversationUiModel>>,
+    currentUserId: String,
     activeConversationId: String?,
     searchQuery: String,
     selectedFilter: ChatFilter,
     showArchivedOnly: Boolean,
-    typingConversationId: String?,
+    onRetry: () -> Unit,
     onSelectFilter: (ChatFilter) -> Unit,
     onToggleShowArchived: (Boolean) -> Unit,
     onOpenStarred: () -> Unit,
     onOpenSearch: () -> Unit,
-    onConversationClick: (ConversationEntity) -> Unit,
-    onTogglePin: (ConversationEntity) -> Unit,
-    onToggleMute: (ConversationEntity) -> Unit,
-    onToggleArchive: (ConversationEntity) -> Unit,
-    onDeleteConversation: (ConversationEntity) -> Unit,
+    onConversationClick: (ConversationUiModel) -> Unit,
+    onTogglePin: (ConversationUiModel) -> Unit,
+    onToggleMute: (ConversationUiModel) -> Unit,
+    onToggleArchive: (ConversationUiModel) -> Unit,
+    onDeleteConversation: (ConversationUiModel) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val archivedCount = remember(conversations) { conversations.count { it.isArchived } }
+    if (showArchivedOnly) {
+        BackHandler { onToggleShowArchived(false) }
+    }
+
+    when (conversationsState) {
+        is UiState.Loading -> {
+            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.loading_chats),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            return
+        }
+        is UiState.Error -> {
+            Box(modifier = modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = conversationsState.message,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Button(onClick = onRetry) {
+                        Text(stringResource(R.string.retry_btn))
+                    }
+                }
+            }
+            return
+        }
+        is UiState.Success -> Unit
+    }
+
+    val conversations = conversationsState.data
+    val archivedCount = remember(conversations) { conversations.count { it.archived } }
     val filteredConversations = remember(conversations, searchQuery, selectedFilter, showArchivedOnly) {
-        conversations.filter { convo ->
-            val matchesArchive = if (showArchivedOnly) convo.isArchived else !convo.isArchived
+        conversations.filter { item ->
+            val matchesArchive = if (showArchivedOnly) item.archived else !item.archived
             val matchesSearch = searchQuery.isBlank() ||
-                convo.title.contains(searchQuery, ignoreCase = true) ||
-                convo.lastMessageText.contains(searchQuery, ignoreCase = true)
+                item.displayTitle.contains(searchQuery, ignoreCase = true) ||
+                item.doc.lastMessageText.contains(searchQuery, ignoreCase = true)
             val matchesFilter = when (selectedFilter) {
                 ChatFilter.ALL -> true
-                ChatFilter.UNREAD -> convo.unreadCount > 0
-                ChatFilter.GROUPS -> convo.isGroup
+                ChatFilter.UNREAD -> item.unreadCount > 0
+                ChatFilter.GROUPS -> item.doc.group
             }
             matchesArchive && matchesSearch && matchesFilter
         }
@@ -154,7 +198,7 @@ fun ChatsTabScreen(
                         )
                     }
                     item {
-                        val unreadTotal = conversations.count { !it.isArchived && it.unreadCount > 0 }
+                        val unreadTotal = conversations.count { !it.archived && it.unreadCount > 0 }
                         ChatFilterChip(
                             label = if (unreadTotal > 0) "${stringResource(R.string.filter_unread)} ($unreadTotal)" else stringResource(R.string.filter_unread),
                             selected = selectedFilter == ChatFilter.UNREAD,
@@ -241,7 +285,7 @@ fun ChatsTabScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     TextButton(onClick = { onToggleShowArchived(false) }) {
-                        Text("Back to all")
+                        Text(stringResource(R.string.back_to_all))
                     }
                 }
             }
@@ -284,16 +328,16 @@ fun ChatsTabScreen(
                 }
             }
         } else {
-            items(filteredConversations, key = { it.id }) { conversation ->
+            items(filteredConversations, key = { it.doc.id }) { item ->
                 ConversationListRow(
-                    conversation = conversation,
-                    isSelected = conversation.id == activeConversationId,
-                    isTyping = typingConversationId == conversation.id,
-                    onClick = { onConversationClick(conversation) },
-                    onTogglePin = { onTogglePin(conversation) },
-                    onToggleMute = { onToggleMute(conversation) },
-                    onToggleArchive = { onToggleArchive(conversation) },
-                    onDelete = { onDeleteConversation(conversation) }
+                    item = item,
+                    currentUserId = currentUserId,
+                    isSelected = item.doc.id == activeConversationId,
+                    onClick = { onConversationClick(item) },
+                    onTogglePin = { onTogglePin(item) },
+                    onToggleMute = { onToggleMute(item) },
+                    onToggleArchive = { onToggleArchive(item) },
+                    onDelete = { onDeleteConversation(item) }
                 )
             }
         }
@@ -353,9 +397,9 @@ private fun ChatFilterChip(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ConversationListRow(
-    conversation: ConversationEntity,
+    item: ConversationUiModel,
+    currentUserId: String,
     isSelected: Boolean,
-    isTyping: Boolean,
     onClick: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleMute: () -> Unit,
@@ -364,6 +408,9 @@ private fun ConversationListRow(
 ) {
     var showMenu by remember { mutableStateOf(false) }
     val chatColors = LocalChatColors.current
+    val doc = item.doc
+    val fromMe = doc.lastMessageSenderId == currentUserId
+    val canDelete = doc.createdBy == currentUserId || currentUserId in doc.adminUids
     val rowBg = if (isSelected) {
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
     } else {
@@ -380,14 +427,15 @@ private fun ConversationListRow(
                     onLongClick = { showMenu = true }
                 )
                 .padding(horizontal = 16.dp, vertical = 12.dp)
-                .testTag("chat_row_${conversation.id}"),
+                .testTag("chat_row_${doc.id}"),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AvatarBadge(
-                initials = conversation.avatarInitials,
-                colorHex = conversation.avatarColorHex,
-                isGroup = conversation.isGroup,
-                isOnline = conversation.isOnline,
+                initials = ModelUtils.buildInitials(item.displayTitle),
+                colorHex = doc.avatarColorHex,
+                isGroup = doc.group,
+                isOnline = item.peerOnline,
+                photoUrl = item.peerPhotoUrl,
                 size = 52.dp
             )
             Spacer(modifier = Modifier.width(14.dp))
@@ -397,7 +445,7 @@ private fun ConversationListRow(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = conversation.title,
+                        text = item.displayTitle,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -406,14 +454,14 @@ private fun ConversationListRow(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = formatConversationTime(conversation.lastMessageTimeMillis),
+                        text = formatConversationTime(ModelUtils.timestampMillis(doc.lastMessageAt)),
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (conversation.unreadCount > 0) {
+                        color = if (item.unreadCount > 0) {
                             chatColors.unreadBadge
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        fontWeight = if (conversation.unreadCount > 0) FontWeight.SemiBold else FontWeight.Medium
+                        fontWeight = if (item.unreadCount > 0) FontWeight.SemiBold else FontWeight.Medium
                     )
                 }
                 Spacer(modifier = Modifier.height(3.dp))
@@ -421,69 +469,59 @@ private fun ConversationListRow(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (isTyping) {
-                        Text(
-                            text = "typing...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontStyle = FontStyle.Italic,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f)
+                    if (fromMe && doc.lastMessageText.isNotBlank()) {
+                        MessageStatusTicks(
+                            status = doc.lastMessageStatus,
+                            size = 16.dp
                         )
-                    } else {
-                        if (conversation.lastMessageFromMe) {
-                            MessageStatusTicks(
-                                status = conversation.lastMessageStatus,
-                                size = 16.dp
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                        }
-                        Text(
-                            text = conversation.lastMessageText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Spacer(modifier = Modifier.width(4.dp))
                     }
+                    val preview = if (doc.lastMessageText.isNotBlank()) {
+                        if (doc.group && !fromMe && doc.lastMessageSenderName.isNotBlank()) {
+                            "${doc.lastMessageSenderName}: ${doc.lastMessageText}"
+                        } else {
+                            doc.lastMessageText
+                        }
+                    } else {
+                        doc.subtitle
+                    }
+                    Text(
+                        text = preview,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
 
                     Spacer(modifier = Modifier.width(8.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        AnimatedVisibility(visible = conversation.isMuted) {
+                        AnimatedVisibility(visible = item.muted) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.VolumeOff,
-                                contentDescription = "Muted",
+                                contentDescription = stringResource(R.string.muted_cd),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
-                        AnimatedVisibility(visible = conversation.isPinned) {
+                        AnimatedVisibility(visible = item.pinned) {
                             Icon(
                                 imageVector = Icons.Filled.PushPin,
-                                contentDescription = "Pinned",
+                                contentDescription = stringResource(R.string.pinned_cd),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
-                        if (conversation.unreadCount > 0) {
+                        if (item.unreadCount > 0) {
                             Box(
                                 modifier = Modifier
+                                    .size(10.dp)
                                     .clip(CircleShape)
                                     .background(chatColors.unreadBadge)
-                                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = conversation.unreadCount.toString(),
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            )
                         }
                     }
                 }
@@ -495,36 +533,38 @@ private fun ConversationListRow(
             onDismissRequest = { showMenu = false }
         ) {
             DropdownMenuItem(
-                text = { Text(if (conversation.isPinned) "Unpin chat" else "Pin chat") },
+                text = { Text(stringResource(if (item.pinned) R.string.unpin_chat else R.string.pin_chat)) },
                 leadingIcon = { Icon(Icons.Filled.PushPin, contentDescription = null) },
                 onClick = { showMenu = false; onTogglePin() }
             )
             DropdownMenuItem(
-                text = { Text(if (conversation.isMuted) "Unmute notifications" else "Mute notifications") },
+                text = { Text(stringResource(if (item.muted) R.string.unmute_notifications else R.string.mute_notifications)) },
                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.VolumeOff, contentDescription = null) },
                 onClick = { showMenu = false; onToggleMute() }
             )
             DropdownMenuItem(
-                text = { Text(if (conversation.isArchived) "Unarchive chat" else "Archive chat") },
+                text = { Text(stringResource(if (item.archived) R.string.unarchive_chat else R.string.archive_chat)) },
                 leadingIcon = {
                     Icon(
-                        if (conversation.isArchived) Icons.Filled.Unarchive else Icons.Filled.Archive,
+                        if (item.archived) Icons.Filled.Unarchive else Icons.Filled.Archive,
                         contentDescription = null
                     )
                 },
                 onClick = { showMenu = false; onToggleArchive() }
             )
-            DropdownMenuItem(
-                text = { Text("Delete chat", color = MaterialTheme.colorScheme.error) },
-                leadingIcon = {
-                    Icon(
-                        Icons.Filled.DeleteOutline,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error
-                    )
-                },
-                onClick = { showMenu = false; onDelete() }
-            )
+            if (canDelete) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.delete_chat), color = MaterialTheme.colorScheme.error) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    },
+                    onClick = { showMenu = false; onDelete() }
+                )
+            }
         }
     }
 }

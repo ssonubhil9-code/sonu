@@ -1,10 +1,8 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,28 +31,39 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.example.R
-import com.example.data.StatusUpdateEntity
+import com.example.data.ModelUtils
+import com.example.data.StatusDoc
+import com.example.data.UserProfileDoc
 import com.example.ui.components.AvatarBadge
+import com.example.ui.components.DataUriOrUrlImage
 import com.example.ui.components.formatRelativeMinutes
 import com.example.ui.theme.LocalChatColors
 
 @Composable
 fun UpdatesTabScreen(
-    statuses: List<StatusUpdateEntity>,
+    statuses: List<StatusDoc>,
+    currentUserId: String,
+    userProfile: UserProfileDoc,
     onPostStatusClick: () -> Unit,
-    onStatusClick: (StatusUpdateEntity) -> Unit,
+    onStatusClick: (StatusDoc) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val myStatuses = remember(statuses) { statuses.filter { it.isMyStatus } }
-    val recentStatuses = remember(statuses) { statuses.filter { !it.isMyStatus && !it.isViewed } }
-    val viewedStatuses = remember(statuses) { statuses.filter { !it.isMyStatus && it.isViewed } }
+    val myStatuses = remember(statuses, currentUserId) {
+        statuses.filter { it.authorUid == currentUserId }
+    }
+    val recentStatuses = remember(statuses, currentUserId) {
+        statuses.filter { it.authorUid != currentUserId && currentUserId !in it.seenByUids }
+    }
+    val viewedStatuses = remember(statuses, currentUserId) {
+        statuses.filter { it.authorUid != currentUserId && currentUserId in it.seenByUids }
+    }
+    val photoLabel = stringResource(R.string.photo_label)
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -61,7 +71,7 @@ fun UpdatesTabScreen(
     ) {
         item(key = "status_header") {
             Text(
-                text = "Status",
+                text = stringResource(R.string.status_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
@@ -82,11 +92,16 @@ fun UpdatesTabScreen(
             ) {
                 Box(modifier = Modifier.size(56.dp)) {
                     if (latestMyStatus != null) {
-                        StatusRingAvatar(status = latestMyStatus, size = 56.dp)
+                        StatusRingAvatar(
+                            status = latestMyStatus,
+                            isViewed = true,
+                            size = 56.dp
+                        )
                     } else {
                         AvatarBadge(
-                            initials = "ME",
-                            colorHex = 0xFF008069,
+                            initials = ModelUtils.buildInitials(userProfile.displayName),
+                            colorHex = ModelUtils.pickAvatarColor(userProfile.displayName),
+                            photoUrl = userProfile.photoUrl,
                             size = 56.dp
                         )
                         Box(
@@ -100,7 +115,7 @@ fun UpdatesTabScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Add,
-                                contentDescription = "Add status",
+                                contentDescription = stringResource(R.string.add_status_cd),
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(14.dp)
                             )
@@ -117,13 +132,25 @@ fun UpdatesTabScreen(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = latestMyStatus?.let {
-                            "${formatRelativeMinutes(it.timestampMillis)} • ${it.caption.ifBlank { "Photo" }}"
+                            "${formatRelativeMinutes(ModelUtils.timestampMillis(it.createdAt))} • ${it.caption.ifBlank { photoLabel }}"
                         } ?: stringResource(R.string.tap_to_add_status),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+                if (latestMyStatus != null) {
+                    IconButton(
+                        onClick = onPostStatusClick,
+                        modifier = Modifier.testTag("add_another_status_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.add_status_cd),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
@@ -138,7 +165,12 @@ fun UpdatesTabScreen(
                 )
             }
             items(recentStatuses, key = { it.id }) { status ->
-                StatusUpdateRow(status = status, onClick = { onStatusClick(status) })
+                StatusUpdateRow(
+                    status = status,
+                    isViewed = false,
+                    photoLabel = photoLabel,
+                    onClick = { onStatusClick(status) }
+                )
             }
         }
 
@@ -152,7 +184,12 @@ fun UpdatesTabScreen(
                 )
             }
             items(viewedStatuses, key = { it.id }) { status ->
-                StatusUpdateRow(status = status, onClick = { onStatusClick(status) })
+                StatusUpdateRow(
+                    status = status,
+                    isViewed = true,
+                    photoLabel = photoLabel,
+                    onClick = { onStatusClick(status) }
+                )
             }
         }
     }
@@ -160,7 +197,9 @@ fun UpdatesTabScreen(
 
 @Composable
 private fun StatusUpdateRow(
-    status: StatusUpdateEntity,
+    status: StatusDoc,
+    isViewed: Boolean,
+    photoLabel: String,
     onClick: () -> Unit
 ) {
     Row(
@@ -171,7 +210,7 @@ private fun StatusUpdateRow(
             .testTag("status_row_${status.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        StatusRingAvatar(status = status, size = 56.dp)
+        StatusRingAvatar(status = status, isViewed = isViewed, size = 56.dp)
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -181,7 +220,7 @@ private fun StatusUpdateRow(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "${formatRelativeMinutes(status.timestampMillis)} • ${status.caption}",
+                text = "${formatRelativeMinutes(ModelUtils.timestampMillis(status.createdAt))} • ${status.caption.ifBlank { photoLabel }}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -193,11 +232,12 @@ private fun StatusUpdateRow(
 
 @Composable
 private fun StatusRingAvatar(
-    status: StatusUpdateEntity,
-    size: androidx.compose.ui.unit.Dp
+    status: StatusDoc,
+    isViewed: Boolean,
+    size: Dp
 ) {
     val chatColors = LocalChatColors.current
-    val ringColor = if (status.isViewed) {
+    val ringColor = if (isViewed) {
         MaterialTheme.colorScheme.outline
     } else {
         chatColors.unreadBadge
@@ -211,46 +251,27 @@ private fun StatusRingAvatar(
             .clip(CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        when {
-            status.mediaUri != null -> {
-                AsyncImage(
-                    model = status.mediaUri,
-                    contentDescription = status.authorName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+        if (!status.mediaData.isNullOrBlank()) {
+            DataUriOrUrlImage(
+                mediaData = status.mediaData,
+                contentDescription = status.authorName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(status.backgroundHex)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = status.caption.take(12).ifBlank { status.avatarInitials },
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
                 )
-            }
-            status.drawableKey == "travel" -> {
-                Image(
-                    painter = painterResource(id = R.drawable.img_status_travel),
-                    contentDescription = status.authorName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            status.drawableKey == "coffee" -> {
-                Image(
-                    painter = painterResource(id = R.drawable.img_status_coffee),
-                    contentDescription = status.authorName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            else -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(status.backgroundHex)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = status.caption.take(12),
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
             }
         }
     }

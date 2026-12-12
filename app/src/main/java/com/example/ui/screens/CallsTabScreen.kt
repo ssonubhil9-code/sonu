@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
@@ -35,16 +36,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.data.CallLogEntity
-import com.example.data.ConversationEntity
+import com.example.data.CallLogDoc
+import com.example.data.ModelUtils
 import com.example.ui.components.AvatarBadge
 import com.example.ui.components.formatConversationTime
 
 @Composable
 fun CallsTabScreen(
-    callLogs: List<CallLogEntity>,
-    conversations: List<ConversationEntity>,
-    onCallContact: (ConversationEntity, Boolean) -> Unit,
+    callLogs: List<CallLogDoc>,
+    onCallLogClick: (CallLogDoc) -> Unit,
+    onDeleteCallLog: (String) -> Unit,
     onCreateCallLink: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -117,7 +118,7 @@ fun CallsTabScreen(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "No recent calls yet",
+                        text = stringResource(R.string.no_recent_calls),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -125,17 +126,10 @@ fun CallsTabScreen(
             }
         } else {
             items(callLogs, key = { it.id }) { log ->
-                val matchingConversation = conversations.find { it.id == log.conversationId }
-                    ?: ConversationEntity(
-                        id = log.conversationId,
-                        title = log.contactName,
-                        subtitle = "Available",
-                        avatarInitials = log.avatarInitials,
-                        avatarColorHex = log.avatarColorHex
-                    )
                 CallLogRow(
                     log = log,
-                    onCallClick = { onCallContact(matchingConversation, log.isVideo) }
+                    onCallClick = { onCallLogClick(log) },
+                    onDeleteClick = { onDeleteCallLog(log.id) }
                 )
             }
         }
@@ -144,12 +138,13 @@ fun CallsTabScreen(
 
 @Composable
 private fun CallLogRow(
-    log: CallLogEntity,
-    onCallClick: () -> Unit
+    log: CallLogDoc,
+    onCallClick: () -> Unit,
+    onDeleteClick: () -> Unit
 ) {
-    val isMissed = log.direction == CallLogEntity.DIRECTION_MISSED
+    val isMissed = log.direction == CallLogDoc.DIRECTION_MISSED
     val directionIcon = when (log.direction) {
-        CallLogEntity.DIRECTION_OUTGOING -> Icons.AutoMirrored.Filled.CallMade
+        CallLogDoc.DIRECTION_OUTGOING -> Icons.AutoMirrored.Filled.CallMade
         else -> Icons.AutoMirrored.Filled.CallReceived
     }
     val directionTint = if (isMissed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
@@ -158,7 +153,7 @@ private fun CallLogRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onCallClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp)
             .testTag("call_row_${log.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -186,7 +181,7 @@ private fun CallLogRow(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "${formatConversationTime(log.timestampMillis)} • ${log.durationText}",
+                    text = "${formatConversationTime(ModelUtils.timestampMillis(log.createdAt))} • ${log.durationText}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -197,9 +192,19 @@ private fun CallLogRow(
             modifier = Modifier.testTag("call_action_${log.id}")
         ) {
             Icon(
-                imageVector = if (log.isVideo) Icons.Filled.Videocam else Icons.Filled.Call,
-                contentDescription = if (log.isVideo) stringResource(R.string.video_call_cd) else stringResource(R.string.voice_call_cd),
+                imageVector = if (log.video) Icons.Filled.Videocam else Icons.Filled.Call,
+                contentDescription = if (log.video) stringResource(R.string.video_call_cd) else stringResource(R.string.voice_call_cd),
                 tint = MaterialTheme.colorScheme.primary
+            )
+        }
+        IconButton(
+            onClick = onDeleteClick,
+            modifier = Modifier.testTag("delete_call_${log.id}")
+        ) {
+            Icon(
+                imageVector = Icons.Filled.DeleteOutline,
+                contentDescription = stringResource(R.string.remove_member),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

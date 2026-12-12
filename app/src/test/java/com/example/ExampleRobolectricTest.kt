@@ -1,17 +1,13 @@
 package com.example
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.example.data.MessageEntity
-import com.example.data.PulseChatDatabase
-import com.example.data.PulseChatRepository
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
-import org.junit.After
+import com.example.data.ModelUtils
+import com.example.data.UserProfileDoc
+import com.example.ui.LocaleHelper
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,23 +17,6 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class ExampleRobolectricTest {
 
-    private lateinit var db: PulseChatDatabase
-    private lateinit var repository: PulseChatRepository
-
-    @Before
-    fun setup() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        db = Room.inMemoryDatabaseBuilder(context, PulseChatDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        repository = PulseChatRepository(db.pulseChatDao())
-    }
-
-    @After
-    fun teardown() {
-        db.close()
-    }
-
     @Test
     fun `read string from context`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -46,19 +25,36 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `seed and send message updates conversation preview`() = runTest {
-        repository.ensureSeeded()
-        val conversations = repository.conversations.first()
-        assertTrue(conversations.isNotEmpty())
+    fun `hindi localization resolves Hindi strings`() {
+        val base = ApplicationProvider.getApplicationContext<Context>()
+        val hindiContext = LocaleHelper.createLocalizedContext(base, UserProfileDoc.LANG_HINDI)
+        val chatsLabel = hindiContext.getString(R.string.tab_chats)
+        val contactsLabel = hindiContext.getString(R.string.tab_contacts)
+        assertEquals("चैट्स", chatsLabel)
+        assertEquals("संपर्क", contactsLabel)
+    }
 
-        val targetId = conversations.first().id
-        val messageId = repository.sendMessage(targetId, "Testing local Room messaging!")
-        val messages = repository.observeMessages(targetId).first()
-        assertTrue(messages.any { it.id == messageId && it.body == "Testing local Room messaging!" })
+    @Test
+    fun `locale helper persists language selection`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        LocaleHelper.saveLanguage(context, UserProfileDoc.LANG_HINDI)
+        assertEquals(UserProfileDoc.LANG_HINDI, LocaleHelper.getSavedLanguage(context))
+        LocaleHelper.saveLanguage(context, UserProfileDoc.LANG_ENGLISH)
+        assertEquals(UserProfileDoc.LANG_ENGLISH, LocaleHelper.getSavedLanguage(context))
+    }
 
-        repository.updateOutgoingStatus(targetId, messageId, MessageEntity.STATUS_READ)
-        val updated = repository.observeConversation(targetId).first()
-        assertEquals("Testing local Room messaging!", updated?.lastMessageText)
-        assertEquals(MessageEntity.STATUS_READ, updated?.lastMessageStatus)
+    @Test
+    fun `model utils normalize handles and deterministic direct chat ids`() {
+        val normalized = ModelUtils.normalizeHandleKey("  Alice.Dev@Gmail.com ")
+        assertEquals("alice_dot_dev_at_gmail_dot_com", normalized)
+        assertTrue(normalized.matches(Regex("^[a-zA-Z0-9_\\-]+$")))
+
+        val idAB = ModelUtils.directConversationId("uid_alpha", "uid_beta")
+        val idBA = ModelUtils.directConversationId("uid_beta", "uid_alpha")
+        assertEquals(idAB, idBA)
+        assertNotEquals(idAB, ModelUtils.directConversationId("uid_alpha", "uid_gamma"))
+
+        assertEquals("AS", ModelUtils.buildInitials("Aarav Sharma"))
+        assertEquals("PC", ModelUtils.buildInitials("   "))
     }
 }
